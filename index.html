@@ -1,0 +1,2427 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>우리 반 끝인사 타이머</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <style>
+    :root {
+      --bg-base: #f4f7fb;
+      --bg-glow: radial-gradient(circle at 50% 35%, #ffffff 0%, #eaf2ff 55%, #e2ecf9 100%);
+      --card-bg: rgba(255, 255, 255, 0.92);
+      --card-border: rgba(148, 163, 184, 0.22);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #94a3b8;
+
+      --accent-blue: #2563eb;
+      --accent-blue-hover: #1d4ed8;
+      --accent-sky: #0ea5e9;
+
+      --accent-coral: #f97316;
+      --accent-coral-hover: #ea580c;
+      --accent-red: #ef4444;
+      --accent-red-soft: #fee2e2;
+
+      --accent-green: #10b981;
+      --accent-green-dark: #059669;
+      --accent-green-soft: #d1fae5;
+
+      --shadow-card: 0 24px 60px -18px rgba(15, 23, 42, 0.12), 0 4px 16px -4px rgba(15, 23, 42, 0.05);
+      --shadow-btn: 0 10px 24px -8px rgba(15, 23, 42, 0.18);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Pretendard Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, -apple-system, sans-serif;
+      background: var(--bg-base);
+      background-image: var(--bg-glow);
+      color: var(--text-primary);
+      user-select: none;
+      transition: background 0.5s ease;
+    }
+
+    /* 상태별 배경 톤 */
+    body.state-almost {
+      background-image: radial-gradient(circle at 50% 35%, #ffffff 0%, #ecfdf5 55%, #d1fae5 100%);
+    }
+
+    body.state-final5 {
+      background-image: radial-gradient(circle at 50% 35%, #ffffff 0%, #d1fae5 50%, #a7f3d0 100%);
+    }
+
+    body.state-finished {
+      background-image: radial-gradient(circle at 50% 35%, #ffffff 0%, #dcfce7 55%, #bbf7d0 100%);
+    }
+
+    body.flash-penalty {
+      background-image: radial-gradient(circle at 50% 35%, #fff5f5 0%, #fee2e2 60%, #fecaca 100%);
+    }
+
+    body.flash-bonus {
+      background-image: radial-gradient(circle at 50% 35%, #f0f9ff 0%, #e0f2fe 60%, #bae6fd 100%);
+    }
+
+    /* Confetti canvas */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    /* 전체 레이아웃 */
+    .app {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: clamp(14px, 2.2vh, 28px) clamp(18px, 3vw, 44px);
+      will-change: transform;
+    }
+
+    /* 5~1 입체 슬램 착지 순간 전체 화면 반동 */
+    .app.app-slam-shake {
+      animation: app-slam-recoil 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes app-slam-recoil {
+      0%   { transform: translate3d(0, 0, 0) scale(1); }
+      18%  { transform: translate3d(0, 10px, 0) scale(0.985); }
+      42%  { transform: translate3d(-5px, -4px, 0) scale(1.006); }
+      68%  { transform: translate3d(4px, 2px, 0) scale(0.998); }
+      100% { transform: translate3d(0, 0, 0) scale(1); }
+    }
+
+    /* 화면 전체 바깥에서 떨어지는 5~1 풀스크린 3D 슬램 오버레이 */
+    .slam-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      pointer-events: none;
+      overflow: hidden;
+      display: none;
+    }
+
+    .slam-overlay.active {
+      display: block;
+    }
+
+    .slam-screen-flash {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 48%, rgba(255, 255, 255, 0.72) 0%, var(--cd-ring-glow, rgba(79, 70, 229, 0.28)) 48%, transparent 78%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .slam-screen-flash.active {
+      animation: slam-screen-flash-anim 0.42s ease-out forwards;
+    }
+
+    @keyframes slam-screen-flash-anim {
+      0%   { opacity: 0.95; }
+      100% { opacity: 0; }
+    }
+
+    .slam-anchor {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      perspective: 1000px;
+      transform-style: preserve-3d;
+      display: grid;
+      place-items: center;
+    }
+
+    .slam-number {
+      font-size: clamp(8.5rem, min(31vh, 42vw), 19.5rem);
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: -0.05em;
+      font-variant-numeric: tabular-nums;
+      color: var(--cd-accent, #4f46e5);
+      -webkit-text-stroke: 4px rgba(255, 255, 255, 0.92);
+      paint-order: stroke fill;
+      text-shadow:
+        0 2px 0 var(--cd-depth, #312e81),
+        0 4px 0 var(--cd-depth, #312e81),
+        0 6px 0 var(--cd-depth, #312e81),
+        0 8px 0 var(--cd-depth, #312e81),
+        0 10px 0 var(--cd-depth, #312e81),
+        0 12px 0 var(--cd-depth, #312e81),
+        0 14px 0 var(--cd-depth, #312e81),
+        0 16px 0 var(--cd-depth, #312e81),
+        0 30px 42px rgba(15, 23, 42, 0.34),
+        0 14px 48px var(--cd-shadow, rgba(79, 70, 229, 0.44));
+      transform-style: preserve-3d;
+      will-change: transform, opacity, filter;
+    }
+
+    .slam-number.slam-drop {
+      animation: full-screen-slam 0.62s linear forwards;
+    }
+
+    /* 화면 전체 네 모서리 바깥에서 시청자 쪽으로부터 유리 표면으로 쾅! 낙하 */
+    @keyframes full-screen-slam {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, -32px, 520px) scale(3.4) rotateX(28deg) rotateZ(var(--cd-tilt, -7deg));
+        filter: blur(11px);
+      }
+      9% {
+        opacity: 0.9;
+        transform: translate3d(0, -20px, 380px) scale(2.45) rotateX(20deg) rotateZ(calc(var(--cd-tilt, -7deg) * 0.65));
+        filter: blur(6px);
+      }
+      19% {
+        opacity: 1;
+        transform: translate3d(0, -6px, 160px) scale(1.48) rotateX(10deg) rotateZ(calc(var(--cd-tilt, -7deg) * 0.25));
+        filter: blur(2px);
+      }
+      27% {
+        opacity: 1;
+        transform: translate3d(0, 9px, 0px) scale(0.86, 0.91) rotateX(-8deg) rotateZ(0deg);
+        filter: blur(0px);
+      }
+      43% {
+        opacity: 1;
+        transform: translate3d(0, -5px, 24px) scale(1.07, 1.03) rotateX(4deg) rotateZ(0deg);
+        filter: blur(0px);
+      }
+      60% {
+        opacity: 1;
+        transform: translate3d(0, 2px, 0px) scale(0.985) rotateX(0deg) rotateZ(0deg);
+        filter: blur(0px);
+      }
+      100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0px) scale(1) rotateX(0deg) rotateZ(0deg);
+        filter: blur(0px);
+      }
+    }
+
+    /* 상단 바 */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: clamp(38px, 4.5vh, 48px);
+      height: clamp(38px, 4.5vh, 48px);
+      border-radius: 14px;
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      box-shadow: 0 8px 18px -6px rgba(37, 99, 235, 0.45);
+      flex-shrink: 0;
+    }
+
+    .brand-icon svg {
+      width: 58%;
+      height: 58%;
+    }
+
+    .brand-title {
+      font-size: clamp(1.15rem, 2.4vh, 1.75rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+    }
+
+    .penalty-counter {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: #fff1f2;
+      border: 1.5px solid #fecdd3;
+      color: #e11d48;
+      font-size: clamp(0.85rem, 1.8vh, 1.15rem);
+      font-weight: 700;
+      opacity: 0;
+      transform: scale(0.9);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      pointer-events: none;
+    }
+
+    .penalty-counter.visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .preset-group {
+      display: flex;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1.5px solid var(--card-border);
+      border-radius: 14px;
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .preset-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: clamp(0.8rem, 1.6vh, 1rem);
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .preset-btn:hover {
+      color: var(--text-primary);
+      background: rgba(15, 23, 42, 0.05);
+    }
+
+    .preset-btn.active {
+      background: var(--text-primary);
+      color: #fff;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: clamp(38px, 4.8vh, 46px);
+      padding: 0 14px;
+      border-radius: 14px;
+      border: 1.5px solid var(--card-border);
+      background: rgba(255, 255, 255, 0.9);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: clamp(0.8rem, 1.6vh, 0.98rem);
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .icon-btn:hover {
+      background: #ffffff;
+      color: var(--text-primary);
+      border-color: rgba(15, 23, 42, 0.2);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn.muted {
+      color: #ef4444;
+      border-color: #fecaca;
+      background: #fef2f2;
+    }
+
+    .icon-btn svg {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+
+    /* 볼륨 컨트롤 바 */
+    .volume-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: clamp(38px, 4.8vh, 46px);
+      padding: 0 12px 0 8px;
+      border-radius: 14px;
+      border: 1.5px solid var(--card-border);
+      background: rgba(255, 255, 255, 0.9);
+      transition: border-color 0.18s ease, background 0.18s ease;
+    }
+
+    .volume-control.muted {
+      border-color: #fecaca;
+      background: #fef2f2;
+    }
+
+    .volume-mute-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      padding: 0;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .volume-mute-btn:hover {
+      background: rgba(15, 23, 42, 0.06);
+      color: var(--text-primary);
+    }
+
+    .volume-control.muted .volume-mute-btn {
+      color: #ef4444;
+    }
+
+    .volume-mute-btn svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .volume-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: clamp(76px, 8vw, 112px);
+      height: 6px;
+      border-radius: 999px;
+      background: #cbd5e1;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .volume-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: var(--accent-blue);
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+
+    .volume-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    .volume-slider::-moz-range-thumb {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: var(--accent-blue);
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
+      cursor: pointer;
+    }
+
+    .volume-control.muted .volume-slider::-webkit-slider-thumb {
+      background: #ef4444;
+    }
+
+    .volume-value {
+      min-width: 36px;
+      text-align: right;
+      font-size: clamp(0.76rem, 1.45vh, 0.9rem);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+    }
+
+    .volume-control.muted .volume-value {
+      color: #ef4444;
+    }
+
+    /* 중앙 메인 카드 */
+    .stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+      padding: clamp(8px, 1.5vh, 20px) 0;
+    }
+
+    .timer-card {
+      position: relative;
+      width: min(94vw, 1320px);
+      min-height: clamp(320px, 60vh, 620px);
+      background: var(--card-bg);
+      backdrop-filter: blur(12px);
+      border: 2.5px solid var(--card-border);
+      border-radius: clamp(24px, 3.6vh, 44px);
+      box-shadow: var(--shadow-card);
+      padding: clamp(22px, 3.6vh, 48px) clamp(24px, 4.5vw, 64px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(14px, 2.8vh, 34px);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.2s ease, background 0.3s ease;
+    }
+
+    /* 카드 내부 배경 효과 (선버스트 광선) */
+    .card-bg-fx {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .sunburst {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 180vmax;
+      height: 180vmax;
+      margin-left: -90vmax;
+      margin-top: -90vmax;
+      background: repeating-conic-gradient(
+        from 0deg,
+        var(--cd-ray, rgba(37, 99, 235, 0.08)) 0deg 10deg,
+        transparent 10deg 22.5deg
+      );
+      opacity: 0;
+      transition: opacity 0.4s ease;
+      animation: spin-rays 22s linear infinite;
+    }
+
+    .timer-card.countdown-active .sunburst {
+      opacity: 1;
+    }
+
+    .timer-card.countdown-climax .sunburst {
+      animation-duration: 10s;
+    }
+
+    @keyframes spin-rays {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .normal-view {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(14px, 2.8vh, 34px);
+    }
+
+    .timer-card.countdown-active .normal-view {
+      display: none;
+    }
+
+    /* 10→1 카운트다운 영상 스테이지 */
+    .countdown-view {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(12px, 2.2vh, 24px);
+    }
+
+    .timer-card.countdown-active .countdown-view {
+      display: flex;
+    }
+
+    .timer-card.countdown-active {
+      border-color: var(--cd-accent, #2563eb);
+      box-shadow: 0 0 0 8px var(--cd-ring-glow, rgba(37, 99, 235, 0.14)), var(--shadow-card);
+    }
+
+    .timer-card.countdown-climax.cd-card-bump {
+      animation: cd-card-impact 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes cd-card-impact {
+      0%   { transform: translate3d(0, 0, 0) scale(1); }
+      18%  { transform: translate3d(0, 9px, 0) scale(0.98); }
+      42%  { transform: translate3d(-4px, -4px, 0) scale(1.01); }
+      66%  { transform: translate3d(3px, 2px, 0) scale(0.996); }
+      100% { transform: translate3d(0, 0, 0) scale(1); }
+    }
+
+    .cd-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: clamp(7px, 1.1vh, 12px) clamp(18px, 2.4vw, 30px);
+      border-radius: 999px;
+      background: var(--cd-soft, #eff6ff);
+      color: var(--cd-accent, #2563eb);
+      font-size: clamp(1rem, 2.4vh, 1.75rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      transition: background 0.25s ease, color 0.25s ease, transform 0.25s ease;
+    }
+
+    .timer-card.countdown-climax .cd-label {
+      background: var(--cd-accent, #059669);
+      color: #ffffff;
+      box-shadow: 0 10px 24px -8px var(--cd-shadow, rgba(5, 150, 105, 0.55));
+      transform: scale(1.06);
+    }
+
+    .cd-circle-wrap {
+      position: relative;
+      width: clamp(230px, min(43vh, 66vw), 430px);
+      height: clamp(230px, min(43vh, 66vw), 430px);
+      display: grid;
+      place-items: center;
+      perspective: 820px;
+      transform-style: preserve-3d;
+    }
+
+    .cd-impact-flash {
+      position: absolute;
+      inset: -12%;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, var(--cd-ring-glow, rgba(79, 70, 229, 0.35)) 42%, transparent 72%);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .cd-impact-flash.active {
+      animation: cd-flash-burst 0.42s ease-out forwards;
+    }
+
+    @keyframes cd-flash-burst {
+      0%   { opacity: 0.95; transform: scale(0.75); }
+      100% { opacity: 0; transform: scale(1.55); }
+    }
+
+    .cd-ripple-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .cd-ripple {
+      position: absolute;
+      inset: 6%;
+      border-radius: 50%;
+      border: 5px solid var(--cd-accent, #2563eb);
+      opacity: 0;
+      animation: cd-ripple-expand 0.78s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .cd-ripple.strong {
+      border-width: 7px;
+      animation-duration: 0.85s;
+    }
+
+    .cd-ripple.delay {
+      animation-delay: 0.11s;
+    }
+
+    @keyframes cd-ripple-expand {
+      0% {
+        transform: scale(0.88);
+        opacity: 0.72;
+      }
+      100% {
+        transform: scale(1.68);
+        opacity: 0;
+      }
+    }
+
+    .cd-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .cd-ticks {
+      fill: none;
+      stroke: var(--cd-accent, #2563eb);
+      stroke-opacity: 0.22;
+      stroke-width: 5;
+      stroke-dasharray: 2.5 26.8;
+    }
+
+    .cd-inner-bg {
+      fill: rgba(255, 255, 255, 0.96);
+      filter: drop-shadow(0 14px 28px rgba(15, 23, 42, 0.1));
+    }
+
+    .cd-track {
+      fill: none;
+      stroke: var(--cd-soft, #e2e8f0);
+      stroke-width: 14;
+    }
+
+    .cd-arc {
+      fill: none;
+      stroke: var(--cd-accent, #2563eb);
+      stroke-width: 14;
+      stroke-linecap: round;
+      transform: rotate(-90deg);
+      transform-origin: 120px 120px;
+      transition: stroke 0.22s ease;
+    }
+
+    .cd-number {
+      position: relative;
+      z-index: 4;
+      font-size: clamp(6.5rem, min(24vh, 33vw), 15.5rem);
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: -0.05em;
+      font-variant-numeric: tabular-nums;
+      color: var(--cd-accent, #2563eb);
+      text-shadow: 0 12px 28px var(--cd-shadow, rgba(37, 99, 235, 0.24));
+      transform-style: preserve-3d;
+      will-change: transform, opacity, filter;
+    }
+
+    /* 5~1초는 풀스크린 슬램 오버레이(#slam-number)가 담당하므로 내부 숫자는 숨김 */
+    .timer-card.countdown-climax .cd-number {
+      visibility: hidden;
+    }
+
+    .cd-number.beat-normal {
+      animation: cd-beat-normal 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .cd-number.beat-climax {
+      animation: cd-beat-climax 0.58s linear forwards;
+    }
+
+    @keyframes cd-beat-normal {
+      0% {
+        opacity: 0;
+        transform: scale(1.6) translateY(-10px);
+      }
+      45% {
+        opacity: 1;
+        transform: scale(0.93) translateY(2px);
+      }
+      72% {
+        transform: scale(1.03) translateY(0);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    /* 화면 앞(바깥)에서 유리 표면으로 쾅! 떨어지는 3D 입체 슬램 */
+    @keyframes cd-beat-climax {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, -18px, 420px) scale(1.65) rotateX(24deg) rotateZ(var(--cd-tilt, -6deg));
+        filter: blur(7px);
+      }
+      10% {
+        opacity: 0.94;
+        transform: translate3d(0, -10px, 280px) scale(1.38) rotateX(16deg) rotateZ(calc(var(--cd-tilt, -6deg) * 0.6));
+        filter: blur(3px);
+      }
+      26% {
+        opacity: 1;
+        transform: translate3d(0, 7px, 0px) scale(0.87, 0.92) rotateX(-7deg) rotateZ(0deg);
+        filter: blur(0px);
+      }
+      42% {
+        opacity: 1;
+        transform: translate3d(0, -4px, 20px) scale(1.06, 1.03) rotateX(3deg) rotateZ(0deg);
+        filter: blur(0px);
+      }
+      60% {
+        opacity: 1;
+        transform: translate3d(0, 1px, 0px) scale(0.985) rotateX(0deg) rotateZ(0deg);
+        filter: blur(0px);
+      }
+      100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0px) scale(1) rotateX(0deg) rotateZ(0deg);
+        filter: blur(0px);
+      }
+    }
+
+    .cd-dots {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(6px, 0.9vw, 12px);
+    }
+
+    .cd-dot {
+      width: clamp(10px, 1.5vh, 15px);
+      height: clamp(10px, 1.5vh, 15px);
+      border-radius: 999px;
+      background: #e2e8f0;
+      transition: all 0.25s ease;
+    }
+
+    .cd-dot.active {
+      background: var(--cd-accent, #2563eb);
+      transform: scale(1.1);
+    }
+
+    .cd-dot.current {
+      width: clamp(22px, 3vh, 32px);
+      background: var(--cd-accent, #2563eb);
+      box-shadow: 0 4px 12px var(--cd-shadow, rgba(37, 99, 235, 0.4));
+    }
+
+    .timer-card.flash-penalty {
+      border-color: #ef4444;
+      box-shadow: 0 0 0 10px rgba(239, 68, 68, 0.18), var(--shadow-card);
+    }
+
+    .timer-card.flash-bonus {
+      border-color: #0ea5e9;
+      box-shadow: 0 0 0 10px rgba(14, 165, 233, 0.16), var(--shadow-card);
+    }
+
+    .timer-card.state-final5 {
+      border-color: #10b981;
+      box-shadow: 0 0 0 8px rgba(16, 185, 129, 0.16), var(--shadow-card);
+    }
+
+    .timer-card.final5-pulse {
+      animation: card-final5-pulse 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes card-final5-pulse {
+      0% {
+        box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.38), var(--shadow-card);
+      }
+      100% {
+        box-shadow: 0 0 0 22px rgba(16, 185, 129, 0), var(--shadow-card);
+      }
+    }
+
+    .timer-card.state-finished {
+      border-color: #10b981;
+      box-shadow: 0 0 0 10px rgba(16, 185, 129, 0.16), var(--shadow-card);
+    }
+
+    /* 상태 메시지 배지 */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: clamp(8px, 1.3vh, 14px) clamp(18px, 2.4vw, 30px);
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: var(--text-secondary);
+      font-size: clamp(1.05rem, 2.7vh, 2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      transition: all 0.25s ease;
+      text-align: center;
+    }
+
+    .status-dot {
+      width: clamp(10px, 1.4vh, 14px);
+      height: clamp(10px, 1.4vh, 14px);
+      border-radius: 50%;
+      background: #94a3b8;
+      flex-shrink: 0;
+    }
+
+    .status-pill.running {
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+    .status-pill.running .status-dot {
+      background: #2563eb;
+      animation: pulse-dot 1s infinite;
+    }
+
+    .status-pill.almost {
+      background: #ecfdf5;
+      color: #047857;
+    }
+    .status-pill.almost .status-dot {
+      background: #10b981;
+      animation: pulse-dot 0.6s infinite;
+    }
+
+    .status-pill.final5 {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      box-shadow: 0 10px 24px -8px rgba(16, 185, 129, 0.55);
+      transform: scale(1.04);
+    }
+    .status-pill.final5 .status-dot {
+      background: #ffffff;
+      animation: pulse-dot 0.45s infinite;
+    }
+
+    .status-pill.penalty {
+      background: #fef2f2;
+      color: #dc2626;
+    }
+    .status-pill.penalty .status-dot {
+      background: #ef4444;
+    }
+
+    .status-pill.bonus {
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+    .status-pill.bonus .status-dot {
+      background: #0ea5e9;
+    }
+
+    .status-pill.finished {
+      background: #dcfce7;
+      color: #047857;
+    }
+    .status-pill.finished .status-dot {
+      background: #10b981;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.45); opacity: 0.55; }
+    }
+
+    /* 초대형 숫자 영역 */
+    .time-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .time-display {
+      font-size: clamp(6rem, min(23vw, 41vh), 25rem);
+      font-weight: 900;
+      line-height: 0.96;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+      transition: color 0.2s ease, transform 0.15s ease;
+    }
+
+    .time-display.almost {
+      color: #059669;
+    }
+
+    .time-display.final5 {
+      color: #047857;
+      text-shadow: 0 10px 28px rgba(16, 185, 129, 0.25);
+    }
+
+    .time-display.final5-pop {
+      animation: final5-countdown-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .time-display.finished {
+      font-size: clamp(3.4rem, min(14vw, 24vh), 12.5rem);
+      line-height: 1.08;
+      letter-spacing: -0.04em;
+      white-space: nowrap;
+      color: #059669;
+      text-shadow: 0 12px 30px rgba(16, 185, 129, 0.24);
+      animation: pop-celebrate 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .time-display.penalty-shake {
+      color: #dc2626;
+      animation: penalty-bump 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    }
+
+    .time-display.bonus-pop {
+      color: #0284c7;
+      animation: ten-sec-pulse 0.38s ease;
+    }
+
+    .time-display.ten-pulse {
+      animation: ten-sec-pulse 0.35s ease;
+    }
+
+    @keyframes final5-countdown-pop {
+      0% { transform: scale(1.13); }
+      45% { transform: scale(0.985); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes penalty-bump {
+      0% { transform: scale(1); }
+      20% { transform: scale(1.07) translateX(-8px); }
+      40% { transform: scale(1.06) translateX(8px); }
+      60% { transform: scale(1.03) translateX(-4px); }
+      80% { transform: scale(1.01) translateX(4px); }
+      100% { transform: scale(1) translateX(0); }
+    }
+
+    @keyframes ten-sec-pulse {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.045); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes pop-celebrate {
+      0% { transform: scale(0.88); }
+      50% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+
+    /* +10초 플로팅 알림 배지 */
+    .floating-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: visible;
+    }
+
+    .float-badge {
+      position: absolute;
+      right: clamp(2%, 5vw, 9%);
+      top: 10%;
+      padding: clamp(10px, 1.8vh, 18px) clamp(20px, 2.8vw, 34px);
+      border-radius: 999px;
+      background: linear-gradient(135deg, #ef4444, #f97316);
+      color: #fff;
+      font-size: clamp(1.8rem, 4.5vh, 3.6rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      box-shadow: 0 18px 36px -8px rgba(239, 68, 68, 0.5);
+      animation: float-up-fade 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      white-space: nowrap;
+    }
+
+    .float-badge.bonus {
+      background: linear-gradient(135deg, #0ea5e9, #10b981);
+      box-shadow: 0 18px 36px -8px rgba(14, 165, 233, 0.45);
+    }
+
+    @keyframes float-up-fade {
+      0% {
+        opacity: 0;
+        transform: translateY(24px) scale(0.7);
+      }
+      18% {
+        opacity: 1;
+        transform: translateY(0) scale(1.08);
+      }
+      35% {
+        opacity: 1;
+        transform: translateY(-6px) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(-64px) scale(0.95);
+      }
+    }
+
+    /* 진행률 바 */
+    .progress-wrap {
+      width: 100%;
+      max-width: 1040px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: clamp(18px, 2.8vh, 28px);
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      box-shadow: inset 0 2px 5px rgba(15, 23, 42, 0.08);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #0ea5e9 0%, #2563eb 100%);
+      transition: background 0.35s ease;
+      will-change: width;
+    }
+
+    .progress-fill.almost,
+    .progress-fill.final5 {
+      background: linear-gradient(90deg, #34d399 0%, #059669 100%);
+    }
+
+    .progress-fill.penalty {
+      background: linear-gradient(90deg, #f97316 0%, #ef4444 100%);
+    }
+
+    .progress-fill.bonus {
+      background: linear-gradient(90deg, #38bdf8 0%, #0ea5e9 100%);
+    }
+
+    /* 하단 컨트롤 버튼 */
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(12px, 2vw, 24px);
+      flex-wrap: wrap;
+      flex-shrink: 0;
+      padding-bottom: clamp(4px, 0.8vh, 10px);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      height: clamp(64px, 10vh, 96px);
+      padding: 0 clamp(28px, 3.6vw, 54px);
+      border-radius: clamp(18px, 2.4vh, 26px);
+      border: none;
+      font-family: inherit;
+      font-size: clamp(1.3rem, 3vh, 2.15rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.18s ease, background 0.18s ease;
+      box-shadow: var(--shadow-btn);
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn svg {
+      width: clamp(24px, 3.2vh, 34px);
+      height: clamp(24px, 3.2vh, 34px);
+      flex-shrink: 0;
+    }
+
+    /* 시작 / 일시정지 버튼 */
+    .btn-primary {
+      min-width: clamp(170px, 22vw, 280px);
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #ffffff;
+      box-shadow: 0 14px 30px -10px rgba(37, 99, 235, 0.55);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #1d4ed8, #1e40af);
+      transform: translateY(-2px);
+    }
+
+    .btn-primary.running {
+      background: linear-gradient(135deg, #334155, #1e293b);
+      box-shadow: 0 14px 30px -10px rgba(30, 41, 59, 0.45);
+    }
+
+    .btn-primary.running:hover {
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+    }
+
+    .btn-primary.finished {
+      background: linear-gradient(135deg, #10b981, #059669);
+      box-shadow: 0 14px 30px -10px rgba(16, 185, 129, 0.55);
+    }
+
+    /* +10초 버튼 (전자칠판에서 가장 누르기 쉽게 강조) */
+    .btn-add10 {
+      min-width: clamp(190px, 24vw, 310px);
+      background: linear-gradient(135deg, #f97316, #ef4444);
+      color: #ffffff;
+      box-shadow: 0 16px 34px -10px rgba(239, 68, 68, 0.55);
+    }
+
+    .btn-add10:hover {
+      background: linear-gradient(135deg, #ea580c, #dc2626);
+      transform: translateY(-2px);
+    }
+
+    /* -10초 보조 버튼 (실수 되돌리기 / 프리젠터 이전 버튼 연동) */
+    .btn-sub10 {
+      min-width: clamp(130px, 14vw, 185px);
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 2px solid #bfdbfe;
+      box-shadow: 0 8px 18px -8px rgba(37, 99, 235, 0.18);
+    }
+
+    .btn-sub10:hover {
+      background: #dbeafe;
+      border-color: #93c5fd;
+      transform: translateY(-2px);
+    }
+
+    /* 초기화 버튼 */
+    .btn-reset {
+      min-width: clamp(120px, 13vw, 175px);
+      background: #ffffff;
+      color: var(--text-secondary);
+      border: 2px solid #cbd5e1;
+      box-shadow: 0 8px 18px -8px rgba(15, 23, 42, 0.12);
+    }
+
+    .btn-reset:hover {
+      background: #f8fafc;
+      color: var(--text-primary);
+      border-color: #94a3b8;
+      transform: translateY(-2px);
+    }
+
+    /* 하단 단축키 안내 */
+    .footer-hint {
+      text-align: center;
+      font-size: clamp(0.75rem, 1.4vh, 0.92rem);
+      color: var(--text-muted);
+      font-weight: 500;
+      letter-spacing: -0.01em;
+      flex-shrink: 0;
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid #cbd5e1;
+      color: #64748b;
+      font-weight: 700;
+      font-size: 0.9em;
+      margin: 0 2px;
+    }
+
+    /* 모바일/좁은 화면 대응 */
+    @media (max-width: 720px) {
+      .preset-group {
+        display: none;
+      }
+      .volume-slider,
+      .volume-value {
+        display: none;
+      }
+      .volume-control {
+        padding: 0 4px;
+      }
+      .icon-btn .btn-label {
+        display: none;
+      }
+      .footer-hint {
+        display: none;
+      }
+      .controls {
+        width: 100%;
+      }
+      .btn-add10, .btn-primary {
+        flex: 1 1 44%;
+        min-width: 0;
+      }
+      .btn-sub10, .btn-reset {
+        flex: 1 1 44%;
+        min-width: 0;
+        height: 54px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- 5~1 풀스크린 3D 입체 슬램 오버레이 (카드 밖 전체 화면 기준) -->
+  <div id="slam-overlay" class="slam-overlay" aria-hidden="true">
+    <div id="slam-screen-flash" class="slam-screen-flash"></div>
+    <div id="slam-anchor" class="slam-anchor">
+      <div id="slam-number" class="slam-number">5</div>
+    </div>
+  </div>
+
+  <div id="app" class="app">
+    <!-- 상단 바 -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="13" r="8"></circle>
+            <path d="M12 9v4l2.5 1.5"></path>
+            <path d="M9 2h6"></path>
+            <path d="M12 2v3"></path>
+          </svg>
+        </div>
+        <span class="brand-title">우리 반 끝인사 타이머</span>
+        <div id="penalty-counter" class="penalty-counter" aria-live="polite">
+          <span>+10초 추가</span>
+          <span id="penalty-count-text">0회</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="preset-group" role="group" aria-label="기본 시간 선택">
+          <button class="preset-btn" data-seconds="30" type="button">30초</button>
+          <button class="preset-btn active" data-seconds="60" type="button">1분</button>
+          <button class="preset-btn" data-seconds="120" type="button">2분</button>
+        </div>
+
+        <div id="volume-control" class="volume-control" title="음량 조절 및 음소거 (M)">
+          <button id="sound-btn" class="volume-mute-btn" type="button" aria-label="소리 켜기/끄기">
+            <svg id="sound-icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <svg id="sound-icon-off" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </button>
+          <input id="volume-slider" class="volume-slider" type="range" min="0" max="100" step="5" value="70" aria-label="음량 조절" />
+          <span id="volume-value" class="volume-value">70%</span>
+        </div>
+
+        <button id="fullscreen-btn" class="icon-btn" type="button" title="전체화면 전환 (F)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+          <span id="fullscreen-label" class="btn-label">전체화면</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 중앙 타이머 카드 -->
+    <main class="stage">
+      <section id="timer-card" class="timer-card">
+        <div class="card-bg-fx" aria-hidden="true">
+          <div class="sunburst"></div>
+        </div>
+
+        <div id="floating-layer" class="floating-layer" style="z-index:10;"></div>
+
+        <!-- 일반 타이머 화면 -->
+        <div class="normal-view">
+          <div id="status-pill" class="status-pill">
+            <span class="status-dot"></span>
+            <span id="status-text">조용히 앉아 마무리 인사를 준비해요</span>
+          </div>
+
+          <div class="time-wrapper">
+            <div id="time-display" class="time-display" aria-live="off">01:00</div>
+          </div>
+
+          <div class="progress-wrap">
+            <div class="progress-track">
+              <div id="progress-fill" class="progress-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 10→1 카운트다운 영상 스테이지 -->
+        <div class="countdown-view" aria-live="off">
+          <div id="cd-label" class="cd-label">마무리 인사 카운트다운</div>
+
+          <div id="cd-circle-wrap" class="cd-circle-wrap">
+            <div id="cd-ripple-layer" class="cd-ripple-layer"></div>
+            <div id="cd-impact-flash" class="cd-impact-flash"></div>
+            <svg class="cd-svg" viewBox="0 0 240 240" aria-hidden="true">
+              <circle class="cd-ticks" cx="120" cy="120" r="115"></circle>
+              <circle class="cd-inner-bg" cx="120" cy="120" r="95"></circle>
+              <circle class="cd-track" cx="120" cy="120" r="102"></circle>
+              <circle id="cd-ring-arc" class="cd-arc" cx="120" cy="120" r="102" stroke-dasharray="640.88" stroke-dashoffset="0"></circle>
+            </svg>
+            <div id="cd-number" class="cd-number">10</div>
+          </div>
+
+          <div id="cd-dots" class="cd-dots" aria-hidden="true">
+            <span class="cd-dot" data-n="10"></span>
+            <span class="cd-dot" data-n="9"></span>
+            <span class="cd-dot" data-n="8"></span>
+            <span class="cd-dot" data-n="7"></span>
+            <span class="cd-dot" data-n="6"></span>
+            <span class="cd-dot" data-n="5"></span>
+            <span class="cd-dot" data-n="4"></span>
+            <span class="cd-dot" data-n="3"></span>
+            <span class="cd-dot" data-n="2"></span>
+            <span class="cd-dot" data-n="1"></span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 하단 컨트롤 -->
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <div class="controls">
+        <button id="start-btn" class="btn btn-primary" type="button">
+          <svg id="start-icon" viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="6 4 20 12 6 20 6 4"></polygon>
+          </svg>
+          <svg id="pause-icon" style="display:none" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="4" width="4.5" height="16" rx="1.5"></rect>
+            <rect x="13.5" y="4" width="4.5" height="16" rx="1.5"></rect>
+          </svg>
+          <span id="start-label">시작</span>
+        </button>
+
+        <button id="add10-btn" class="btn btn-add10" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>10초 추가</span>
+        </button>
+
+        <button id="sub10-btn" class="btn btn-sub10" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>10초 감소</span>
+        </button>
+
+        <button id="reset-btn" class="btn btn-reset" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+          <span>초기화</span>
+        </button>
+      </div>
+
+      <footer class="footer-hint">
+        프리젠터: <span class="kbd">다음(PgDn/→)</span> +10초 &nbsp;·&nbsp; <span class="kbd">이전(PgUp/←)</span> -10초 &nbsp;·&nbsp; <span class="kbd">Space</span> 시작/정지 &nbsp;·&nbsp; <span class="kbd">R</span> 초기화 &nbsp;·&nbsp; <span class="kbd">F</span> 전체화면
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // =========================================================
+      // 1. Web Audio API 사운드 엔진 (외부 파일 없이 깔끔한 효과음)
+      //    - 기본 볼륨 70% = 기존 기준 음량(1.0x), 100% = 약 2배 이상 증폭
+      //    - DynamicsCompressor로 최대 볼륨에서도 찢어짐 방지
+      // =========================================================
+      let audioCtx = null;
+      let masterGain = null;
+      let compressor = null;
+      let soundEnabled = true;
+
+      const STORAGE_VOL_KEY = 'class_dismissal_timer_volume';
+      let volumePercent = 70;
+      try {
+        const saved = Number(localStorage.getItem(STORAGE_VOL_KEY));
+        if (!Number.isNaN(saved) && saved >= 0 && saved <= 100 && localStorage.getItem(STORAGE_VOL_KEY) !== null) {
+          volumePercent = saved;
+          if (volumePercent === 0) soundEnabled = false;
+        }
+      } catch (_) {}
+
+      let lastNonZeroVolume = volumePercent > 0 ? volumePercent : 70;
+
+      function getEffectiveGain() {
+        if (!soundEnabled || volumePercent <= 0) return 0;
+        // 70%일 때 정확히 1.0x, 100%일 때 약 2.04x(+6.2dB)로 여유 있게 증폭
+        return Math.pow(volumePercent / 70, 2.0);
+      }
+
+      function updateMasterGain() {
+        if (masterGain && audioCtx) {
+          masterGain.gain.setTargetAtTime(getEffectiveGain(), audioCtx.currentTime, 0.015);
+        }
+      }
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            audioCtx = new AudioContextClass();
+            masterGain = audioCtx.createGain();
+            masterGain.gain.setValueAtTime(getEffectiveGain(), audioCtx.currentTime);
+
+            compressor = audioCtx.createDynamicsCompressor();
+            compressor.threshold.setValueAtTime(-6, audioCtx.currentTime);
+            compressor.knee.setValueAtTime(12, audioCtx.currentTime);
+            compressor.ratio.setValueAtTime(4, audioCtx.currentTime);
+            compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
+            compressor.release.setValueAtTime(0.15, audioCtx.currentTime);
+
+            masterGain.connect(compressor);
+            compressor.connect(audioCtx.destination);
+          }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        return audioCtx;
+      }
+
+      // 기본 1초 삐프음: 또렷하지만 60초 동안 들어도 귀가 피곤하지 않은 맑은 톤
+      function playOneSecondBeep() {
+        if (!soundEnabled || volumePercent <= 0) return;
+        const ctx = ensureAudio();
+        if (!ctx || !masterGain) return;
+
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now); // A5
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.18, now + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+
+        osc.connect(gain);
+        gain.connect(masterGain);
+
+        osc.start(now);
+        osc.stop(now + 0.095);
+      }
+
+      // 10초마다 울리는 비프음 (50초, 40초, 30초, 20초, 10초 등): 기본 1초 삐프음과 같은 형태, 음높이만 다르게
+      function playTenSecondBeep() {
+        if (!soundEnabled || volumePercent <= 0) return;
+        const ctx = ensureAudio();
+        if (!ctx || !masterGain) return;
+
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1174.66, now); // D6 (기본 A5보다 맑게 한 단계 높은 음)
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.20, now + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+
+        osc.connect(gain);
+        gain.connect(masterGain);
+
+        osc.start(now);
+        osc.stop(now + 0.105);
+      }
+
+      // +10초 추가 버튼 효과음: 아이들이 바로 인지할 수 있는 뚜렷한 하강 알림음 ("띠-용 / 삐-뽀")
+      function playAddTenSound() {
+        if (!soundEnabled || volumePercent <= 0) return;
+        const ctx = ensureAudio();
+        if (!ctx || !masterGain) return;
+
+        const now = ctx.currentTime;
+
+        const tones = [
+          { freq: 659.25, start: 0.0, dur: 0.13, peak: 0.28 },  // E5
+          { freq: 493.88, start: 0.11, dur: 0.24, peak: 0.30 }  // B4
+        ];
+
+        tones.forEach(({ freq, start, dur, peak }) => {
+          const osc1 = ctx.createOscillator();
+          const osc2 = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+
+          osc1.type = 'sawtooth';
+          osc2.type = 'triangle';
+          osc1.frequency.setValueAtTime(freq, now + start);
+          osc2.frequency.setValueAtTime(freq * 1.005, now + start);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(1800, now + start);
+
+          gain.gain.setValueAtTime(0.0001, now + start);
+          gain.gain.linearRampToValueAtTime(peak, now + start + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+
+          osc1.connect(filter);
+          osc2.connect(filter);
+          filter.connect(gain);
+          gain.connect(masterGain);
+
+          osc1.start(now + start);
+          osc2.start(now + start);
+          osc1.stop(now + start + dur + 0.02);
+          osc2.stop(now + start + dur + 0.02);
+        });
+      }
+
+      // -10초 감소 효과음: 부드럽게 올라가는 긍정 차임 (실수 되돌리기 / 시간 단축)
+      function playSubTenSound() {
+        if (!soundEnabled || volumePercent <= 0) return;
+        const ctx = ensureAudio();
+        if (!ctx || !masterGain) return;
+
+        const now = ctx.currentTime;
+        const tones = [
+          { freq: 523.25, start: 0.0, dur: 0.11, peak: 0.20 },  // C5
+          { freq: 659.25, start: 0.08, dur: 0.16, peak: 0.22 }  // E5
+        ];
+
+        tones.forEach(({ freq, start, dur, peak }) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + start);
+
+          gain.gain.setValueAtTime(0.0001, now + start);
+          gain.gain.linearRampToValueAtTime(peak, now + start + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+
+          osc.connect(gain);
+          gain.connect(masterGain);
+
+          osc.start(now + start);
+          osc.stop(now + start + dur + 0.02);
+        });
+      }
+
+      // 0초 도달 완료음: 경쾌한 "딩-동-댕-동~ 따라란!" 실로폰/벨 화음
+      function playFinishFanfare() {
+        if (!soundEnabled || volumePercent <= 0) return;
+        const ctx = ensureAudio();
+        if (!ctx || !masterGain) return;
+
+        const now = ctx.currentTime;
+
+        function playBellNote(freq, startOffset, duration, volume) {
+          const t = now + startOffset;
+          // 기본음 + 맑은 배음으로 실로폰/딩동댕 느낌 구현
+          const harmonics = [
+            { mult: 1, amp: 1.0 },
+            { mult: 2, amp: 0.35 },
+            { mult: 3, amp: 0.12 }
+          ];
+
+          harmonics.forEach(({ mult, amp }) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq * mult, t);
+
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.linearRampToValueAtTime(volume * amp, t + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + duration / mult);
+
+            osc.connect(gain);
+            gain.connect(masterGain);
+
+            osc.start(t);
+            osc.stop(t + duration + 0.05);
+          });
+        }
+
+        // 딩 (C5) - 동 (E5) - 댕 (G5) - 동~ (C6 화음)
+        playBellNote(523.25, 0.00, 0.45, 0.28); // 도
+        playBellNote(659.25, 0.14, 0.45, 0.28); // 미
+        playBellNote(783.99, 0.28, 0.48, 0.30); // 솔
+        playBellNote(1046.50, 0.44, 1.35, 0.34); // 높은 도!
+        // 풍성한 마무리 화음
+        playBellNote(523.25, 0.44, 1.20, 0.14);
+        playBellNote(659.25, 0.44, 1.20, 0.14);
+        playBellNote(783.99, 0.44, 1.20, 0.14);
+      }
+
+      // =========================================================
+      // 2. 완료 축하 콘페티 & 카운트다운 스파크 애니메이션
+      // =========================================================
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx2d = canvas.getContext('2d');
+      let confettiParticles = [];
+      let confettiFrameId = null;
+
+      function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      function launchConfetti() {
+        const colors = ['#2563eb', '#10b981', '#f59e0b', '#ec4899', '#0ea5e9', '#8b5cf6'];
+        confettiParticles = [];
+        for (let i = 0; i < 120; i++) {
+          const fromLeft = i % 2 === 0;
+          confettiParticles.push({
+            kind: 'confetti',
+            x: fromLeft ? canvas.width * 0.18 : canvas.width * 0.82,
+            y: canvas.height * 0.65,
+            vx: (fromLeft ? 1 : -1) * (3 + Math.random() * 9) + (Math.random() - 0.5) * 6,
+            vy: -(10 + Math.random() * 12),
+            size: 8 + Math.random() * 9,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            rotation: Math.random() * Math.PI * 2,
+            vr: (Math.random() - 0.5) * 0.25,
+            gravity: 0.28 + Math.random() * 0.1,
+            drag: 0.99,
+            alpha: 1,
+            fade: 0.024
+          });
+        }
+        if (confettiFrameId) cancelAnimationFrame(confettiFrameId);
+        animateConfetti();
+      }
+
+      function burstCountdownSparks(accentColor, isClimax) {
+        const rect = cdCircleWrap.getBoundingClientRect();
+        const cx = rect.width > 0 ? rect.left + rect.width / 2 : canvas.width / 2;
+        const cy = rect.height > 0 ? rect.top + rect.height / 2 : canvas.height / 2;
+        const radius = rect.width > 0 ? rect.width * 0.42 : 120;
+        const count = isClimax ? 28 : 12;
+        const palette = isClimax
+          ? [accentColor, '#fbbf24', '#38bdf8', '#f472b6', '#ffffff']
+          : [accentColor, '#38bdf8', '#93c5fd'];
+
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+          const speed = isClimax ? (5.5 + Math.random() * 7.5) : (3 + Math.random() * 3.5);
+          const startR = radius * (0.72 + Math.random() * 0.25);
+          confettiParticles.push({
+            kind: i % 3 === 0 ? 'star' : 'spark',
+            x: cx + Math.cos(angle) * startR,
+            y: cy + Math.sin(angle) * startR,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: isClimax ? (6 + Math.random() * 7) : (4 + Math.random() * 4),
+            color: palette[Math.floor(Math.random() * palette.length)],
+            rotation: angle,
+            vr: (Math.random() - 0.5) * 0.2,
+            gravity: isClimax ? 0.09 : 0.04,
+            drag: 0.94,
+            alpha: 0.95,
+            fade: isClimax ? 0.026 : 0.032
+          });
+        }
+
+        if (!confettiFrameId) {
+          animateConfetti();
+        }
+      }
+
+      function clearConfetti() {
+        confettiParticles = [];
+        if (confettiFrameId) {
+          cancelAnimationFrame(confettiFrameId);
+          confettiFrameId = null;
+        }
+        ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+      }
+
+      function drawStar(ctx, r) {
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const rad = i % 2 === 0 ? r : r * 0.42;
+          const a = (i * Math.PI) / 4;
+          if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function animateConfetti() {
+        ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+        const remaining = [];
+        for (const p of confettiParticles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += p.gravity;
+          p.vx *= p.drag;
+          p.vy *= p.kind === 'confetti' ? 1 : p.drag;
+          p.rotation += p.vr;
+
+          if (p.kind === 'confetti') {
+            if (p.y > canvas.height * 0.85) {
+              p.alpha -= p.fade;
+            }
+          } else {
+            p.alpha -= p.fade;
+          }
+
+          if (p.alpha > 0.02 && p.y < canvas.height + 40) {
+            remaining.push(p);
+            ctx2d.save();
+            ctx2d.globalAlpha = Math.max(0, p.alpha);
+            ctx2d.translate(p.x, p.y);
+            ctx2d.rotate(p.rotation);
+            ctx2d.fillStyle = p.color;
+            if (p.kind === 'confetti') {
+              ctx2d.fillRect(-p.size / 2, -p.size * 0.35, p.size, p.size * 0.7);
+            } else if (p.kind === 'star') {
+              drawStar(ctx2d, p.size);
+            } else {
+              ctx2d.beginPath();
+              ctx2d.arc(0, 0, p.size * 0.55, 0, Math.PI * 2);
+              ctx2d.fill();
+            }
+            ctx2d.restore();
+          }
+        }
+        confettiParticles = remaining;
+        if (confettiParticles.length > 0) {
+          confettiFrameId = requestAnimationFrame(animateConfetti);
+        } else {
+          confettiFrameId = null;
+        }
+      }
+
+      // =========================================================
+      // 3. 타이머 상태 및 핵심 로직
+      // =========================================================
+      let initialSeconds = 60;
+      let remainingMs = initialSeconds * 1000;
+      let displayScaleMaxMs = initialSeconds * 1000;
+      let isRunning = false;
+      let isFinished = false;
+      let lastTickTimestamp = null;
+      let lastDisplayedSec = initialSeconds;
+      let penaltyCount = 0;
+      let feedbackFlashTimeout = null;
+      let climaxImpactTimeout = null;
+      let lastCountdownBeatSec = null;
+      let rafId = null;
+
+      // DOM 요소
+      const appEl = document.getElementById('app');
+      const timeDisplay = document.getElementById('time-display');
+      const progressFill = document.getElementById('progress-fill');
+      const statusPill = document.getElementById('status-pill');
+      const statusText = document.getElementById('status-text');
+      const timerCard = document.getElementById('timer-card');
+      const floatingLayer = document.getElementById('floating-layer');
+      const penaltyCounterEl = document.getElementById('penalty-counter');
+      const penaltyCountText = document.getElementById('penalty-count-text');
+
+      // 카운트다운 영상 스테이지 & 풀스크린 3D 슬램 DOM
+      const cdLabel = document.getElementById('cd-label');
+      const cdCircleWrap = document.getElementById('cd-circle-wrap');
+      const cdRippleLayer = document.getElementById('cd-ripple-layer');
+      const cdImpactFlash = document.getElementById('cd-impact-flash');
+      const cdRingArc = document.getElementById('cd-ring-arc');
+      const cdNumber = document.getElementById('cd-number');
+      const cdDots = document.querySelectorAll('.cd-dot');
+      const slamOverlay = document.getElementById('slam-overlay');
+      const slamScreenFlash = document.getElementById('slam-screen-flash');
+      const slamAnchor = document.getElementById('slam-anchor');
+      const slamNumber = document.getElementById('slam-number');
+      const CD_RING_CIRCUMFERENCE = 2 * Math.PI * 102; // 640.885
+
+      const COUNTDOWN_THEMES = {
+        10: { accent: '#0284c7', depth: '#075985', soft: '#e0f2fe', ray: 'rgba(2, 132, 199, 0.08)', glow: 'rgba(2, 132, 199, 0.16)', shadow: 'rgba(2, 132, 199, 0.28)', bg: 'radial-gradient(circle at 50% 35%, #ffffff 0%, #e0f2fe 55%, #bae6fd 100%)', tilt: '-4deg' },
+        9:  { accent: '#0284c7', depth: '#075985', soft: '#e0f2fe', ray: 'rgba(2, 132, 199, 0.08)', glow: 'rgba(2, 132, 199, 0.16)', shadow: 'rgba(2, 132, 199, 0.28)', bg: 'radial-gradient(circle at 50% 35%, #ffffff 0%, #e0f2fe 55%, #bae6fd 100%)', tilt: '4deg' },
+        8:  { accent: '#2563eb', depth: '#1e40af', soft: '#dbeafe', ray: 'rgba(37, 99, 235, 0.09)', glow: 'rgba(37, 99, 235, 0.18)', shadow: 'rgba(37, 99, 235, 0.30)', bg: 'radial-gradient(circle at 50% 35%, #ffffff 0%, #dbeafe 55%, #bfdbfe 100%)', tilt: '-4deg' },
+        7:  { accent: '#2563eb', depth: '#1e40af', soft: '#dbeafe', ray: 'rgba(37, 99, 235, 0.09)', glow: 'rgba(37, 99, 235, 0.18)', shadow: 'rgba(37, 99, 235, 0.30)', bg: 'radial-gradient(circle at 50% 35%, #ffffff 0%, #dbeafe 55%, #bfdbfe 100%)', tilt: '4deg' },
+        6:  { accent: '#3b82f6', depth: '#1d4ed8', soft: '#dbeafe', ray: 'rgba(59, 130, 246, 0.10)', glow: 'rgba(59, 130, 246, 0.20)', shadow: 'rgba(59, 130, 246, 0.32)', bg: 'radial-gradient(circle at 50% 35%, #ffffff 0%, #e0e7ff 55%, #c7d2fe 100%)', tilt: '-5deg' },
+        5:  { accent: '#4f46e5', depth: '#312e81', soft: '#e0e7ff', ray: 'rgba(79, 70, 229, 0.13)', glow: 'rgba(79, 70, 229, 0.28)', shadow: 'rgba(79, 70, 229, 0.42)', bg: 'radial-gradient(circle at 50% 35%, #ffffff 0%, #e0e7ff 50%, #c7d2fe 100%)', tilt: '-7deg' },
+        4:  { accent: '#7c3aed', depth: '#4c1d95', soft: '#ede9fe', ray: 'rgba(124, 58, 237, 0.13)', glow: 'rgba(124, 58, 237, 0.28)', shadow: 'rgba(124, 58, 237, 0.42)', bg: 'radial-gradient(circle at 50% 35%, #ffffff 0%, #ede9fe 50%, #ddd6fe 100%)', tilt: '7deg' },
+        3:  { accent: '#f97316', depth: '#9a3412', soft: '#ffedd5', ray: 'rgba(249, 115, 22, 0.14)', glow: 'rgba(249, 115, 22, 0.30)', shadow: 'rgba(234, 88, 12, 0.44)', bg: 'radial-gradient(circle at 50% 35%, #ffffff 0%, #ffedd5 50%, #fed7aa 100%)', tilt: '-8deg' },
+        2:  { accent: '#f43f5e', depth: '#9f1239', soft: '#ffe4e6', ray: 'rgba(244, 63, 94, 0.14)', glow: 'rgba(244, 63, 94, 0.30)', shadow: 'rgba(225, 29, 72, 0.44)', bg: 'radial-gradient(circle at 50% 35%, #ffffff 0%, #ffe4e6 50%, #fecdd3 100%)', tilt: '8deg' },
+        1:  { accent: '#10b981', depth: '#065f46', soft: '#d1fae5', ray: 'rgba(16, 185, 129, 0.16)', glow: 'rgba(16, 185, 129, 0.34)', shadow: 'rgba(5, 150, 105, 0.48)', bg: 'radial-gradient(circle at 50% 35%, #ffffff 0%, #d1fae5 50%, #a7f3d0 100%)', tilt: '0deg' }
+      };
+
+      const startBtn = document.getElementById('start-btn');
+      const startIcon = document.getElementById('start-icon');
+      const pauseIcon = document.getElementById('pause-icon');
+      const startLabel = document.getElementById('start-label');
+      const add10Btn = document.getElementById('add10-btn');
+      const sub10Btn = document.getElementById('sub10-btn');
+      const resetBtn = document.getElementById('reset-btn');
+      const volumeControl = document.getElementById('volume-control');
+      const soundBtn = document.getElementById('sound-btn');
+      const soundIconOn = document.getElementById('sound-icon-on');
+      const soundIconOff = document.getElementById('sound-icon-off');
+      const volumeSlider = document.getElementById('volume-slider');
+      const volumeValue = document.getElementById('volume-value');
+      const fullscreenBtn = document.getElementById('fullscreen-btn');
+      const fullscreenLabel = document.getElementById('fullscreen-label');
+      const presetBtns = document.querySelectorAll('.preset-btn');
+
+      function syncVolumeUI() {
+        const isMuted = !soundEnabled || volumePercent <= 0;
+        volumeControl.classList.toggle('muted', isMuted);
+        soundIconOn.style.display = isMuted ? 'none' : '';
+        soundIconOff.style.display = isMuted ? '' : 'none';
+        volumeSlider.value = isMuted ? 0 : volumePercent;
+        volumeValue.textContent = isMuted ? '음소거' : `${volumePercent}%`;
+        updateMasterGain();
+      }
+
+      function setVolume(percent) {
+        const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+        volumePercent = clamped;
+        if (clamped > 0) {
+          soundEnabled = true;
+          lastNonZeroVolume = clamped;
+        } else {
+          soundEnabled = false;
+        }
+        try {
+          localStorage.setItem(STORAGE_VOL_KEY, String(clamped));
+        } catch (_) {}
+        syncVolumeUI();
+      }
+
+      function formatTime(totalSeconds) {
+        const clamped = Math.max(0, totalSeconds);
+        const mins = Math.floor(clamped / 60);
+        const secs = clamped % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      function clearFeedbackFlash() {
+        if (feedbackFlashTimeout) {
+          clearTimeout(feedbackFlashTimeout);
+          feedbackFlashTimeout = null;
+        }
+        document.body.classList.remove('flash-penalty', 'flash-bonus');
+        timerCard.classList.remove('flash-penalty', 'flash-bonus');
+        progressFill.classList.remove('penalty', 'bonus');
+        timeDisplay.classList.remove('penalty-shake', 'bonus-pop');
+      }
+
+      function spawnCountdownRipple(isStrong, delayed) {
+        const ripple = document.createElement('div');
+        ripple.className = 'cd-ripple' + (isStrong ? ' strong' : '') + (delayed ? ' delay' : '');
+        cdRippleLayer.appendChild(ripple);
+        ripple.addEventListener('animationend', () => ripple.remove());
+      }
+
+      function syncSlamPosition() {
+        const rect = cdCircleWrap.getBoundingClientRect();
+        if (rect.width > 0) {
+          slamAnchor.style.left = `${rect.left + rect.width / 2}px`;
+          slamAnchor.style.top = `${rect.top + rect.height / 2}px`;
+        }
+      }
+
+      window.addEventListener('resize', () => {
+        if (slamOverlay.classList.contains('active')) {
+          syncSlamPosition();
+        }
+      });
+
+      function triggerCountdownBeat(sec) {
+        const theme = COUNTDOWN_THEMES[sec] || COUNTDOWN_THEMES[10];
+        const isClimax = sec <= 5;
+
+        if (climaxImpactTimeout) {
+          clearTimeout(climaxImpactTimeout);
+          climaxImpactTimeout = null;
+        }
+
+        // 테마 색상 CSS 변수 반영 (카드 + 풀스크린 슬램 오버레이 동시 적용)
+        [timerCard, slamOverlay].forEach(el => {
+          el.style.setProperty('--cd-accent', theme.accent);
+          el.style.setProperty('--cd-depth', theme.depth);
+          el.style.setProperty('--cd-soft', theme.soft);
+          el.style.setProperty('--cd-ray', theme.ray);
+          el.style.setProperty('--cd-ring-glow', theme.glow);
+          el.style.setProperty('--cd-shadow', theme.shadow);
+          el.style.setProperty('--cd-tilt', theme.tilt);
+        });
+        document.body.style.backgroundImage = theme.bg;
+
+        cdNumber.textContent = String(sec);
+        cdLabel.textContent = isClimax
+          ? (sec === 1 ? '준비! 바로 인사해요!' : '곧 마무리 인사해요! 집중!')
+          : '마무리 인사 카운트다운';
+
+        // 10개 진행 점 업데이트
+        cdDots.forEach(dot => {
+          const n = Number(dot.dataset.n);
+          dot.classList.toggle('active', n <= sec);
+          dot.classList.toggle('current', n === sec);
+        });
+
+        cdImpactFlash.classList.remove('active');
+        slamScreenFlash.classList.remove('active');
+        appEl.classList.remove('app-slam-shake');
+
+        if (isClimax) {
+          // 화면 전체 바깥에서 원형 링 한가운데로 떨어지도록 풀스크린 3D 슬램 활성화
+          slamOverlay.classList.add('active');
+          syncSlamPosition();
+          slamNumber.textContent = String(sec);
+          slamNumber.classList.remove('slam-drop');
+          void slamNumber.offsetWidth;
+          slamNumber.classList.add('slam-drop');
+
+          // 숫자가 화면 전체 밖에서 표면에 쾅! 닿는 순간(165ms)에 맞춰 전체 화면 반동·섬광·충격파·스파크 동시 폭발
+          climaxImpactTimeout = setTimeout(() => {
+            climaxImpactTimeout = null;
+            if (!timerCard.classList.contains('countdown-active')) return;
+            appEl.classList.remove('app-slam-shake');
+            slamScreenFlash.classList.remove('active');
+            cdImpactFlash.classList.remove('active');
+            void appEl.offsetWidth;
+            appEl.classList.add('app-slam-shake');
+            slamScreenFlash.classList.add('active');
+            cdImpactFlash.classList.add('active');
+            spawnCountdownRipple(true, false);
+            spawnCountdownRipple(true, true);
+            burstCountdownSparks(theme.accent, true);
+          }, 165);
+        } else {
+          slamOverlay.classList.remove('active');
+          slamNumber.classList.remove('slam-drop');
+
+          cdNumber.classList.remove('beat-normal', 'beat-climax');
+          void cdNumber.offsetWidth;
+          cdNumber.classList.add('beat-normal');
+          spawnCountdownRipple(false, false);
+          burstCountdownSparks(theme.accent, false);
+        }
+      }
+
+      function exitCountdownStage() {
+        if (climaxImpactTimeout) {
+          clearTimeout(climaxImpactTimeout);
+          climaxImpactTimeout = null;
+        }
+        if (
+          lastCountdownBeatSec !== null ||
+          timerCard.classList.contains('countdown-active') ||
+          slamOverlay.classList.contains('active')
+        ) {
+          lastCountdownBeatSec = null;
+          timerCard.classList.remove('countdown-active', 'countdown-climax', 'cd-card-bump');
+          slamOverlay.classList.remove('active');
+          slamNumber.classList.remove('slam-drop');
+          slamScreenFlash.classList.remove('active');
+          appEl.classList.remove('app-slam-shake');
+          cdImpactFlash.classList.remove('active');
+          document.body.style.backgroundImage = '';
+          cdRippleLayer.innerHTML = '';
+        }
+      }
+
+      function renderUI(forceStatusMessage) {
+        const sec = Math.ceil(remainingMs / 1000);
+        timeDisplay.textContent = isFinished ? '인사합시다' : formatTime(sec);
+        document.title = isFinished
+          ? '인사합시다! · 우리 반 끝인사 타이머'
+          : (isRunning ? `${formatTime(sec)} · 우리 반 끝인사 타이머` : '우리 반 끝인사 타이머');
+
+        const ratio = displayScaleMaxMs > 0 ? Math.max(0, Math.min(1, remainingMs / displayScaleMaxMs)) : 0;
+        progressFill.style.width = `${ratio * 100}%`;
+
+        // 10~1초 실행 중이면 카운트다운 영상 스테이지 활성화! (+10초로 10초 초과 시 즉시 일반 타이머 복귀)
+        const isCountdownActive = isRunning && !isFinished && sec >= 1 && sec <= 10;
+        const isClimax = isCountdownActive && sec <= 5;
+
+        if (isCountdownActive) {
+          timerCard.classList.add('countdown-active');
+          timerCard.classList.toggle('countdown-climax', isClimax);
+
+          // 1초 원형 링 스윕 (60fps 밀리초 동기화)
+          const subSecRatio = Math.max(0, Math.min(1, (remainingMs - (sec - 1) * 1000) / 1000));
+          cdRingArc.style.strokeDashoffset = String(CD_RING_CIRCUMFERENCE * (1 - subSecRatio));
+
+          if (sec !== lastCountdownBeatSec) {
+            lastCountdownBeatSec = sec;
+            triggerCountdownBeat(sec);
+          }
+        } else {
+          exitCountdownStage();
+        }
+
+        document.body.classList.toggle('state-finished', isFinished);
+        timerCard.classList.toggle('state-finished', isFinished);
+        timeDisplay.classList.toggle('finished', isFinished);
+
+        // 시작/일시정지 버튼 업데이트
+        if (isFinished) {
+          startBtn.classList.remove('running');
+          startBtn.classList.add('finished');
+          startIcon.style.display = '';
+          pauseIcon.style.display = 'none';
+          startLabel.textContent = '다시 시작';
+        } else if (isRunning) {
+          startBtn.classList.add('running');
+          startBtn.classList.remove('finished');
+          startIcon.style.display = 'none';
+          pauseIcon.style.display = '';
+          startLabel.textContent = '일시정지';
+        } else {
+          startBtn.classList.remove('running', 'finished');
+          startIcon.style.display = '';
+          pauseIcon.style.display = 'none';
+          startLabel.textContent = remainingMs < initialSeconds * 1000 ? '계속하기' : '시작';
+        }
+
+        // 추가 횟수 표시
+        if (penaltyCount > 0) {
+          penaltyCounterEl.classList.add('visible');
+          penaltyCountText.textContent = `${penaltyCount}회 (+${penaltyCount * 10}초)`;
+        } else {
+          penaltyCounterEl.classList.remove('visible');
+        }
+
+        // 일반 타이머 상태 배지 문구 (추가/감소 플래시 중이 아닐 때만 덮어쓰기)
+        if (!feedbackFlashTimeout) {
+          statusPill.className = 'status-pill';
+          if (isFinished) {
+            statusPill.classList.add('finished');
+            statusText.textContent = '마무리 인사 준비 완료! 🎉';
+          } else if (isRunning) {
+            statusPill.classList.add('running');
+            statusText.textContent = '조용히 기다리면 0초에 바로 인사해요';
+          } else if (forceStatusMessage) {
+            statusText.textContent = forceStatusMessage;
+          } else if (remainingMs < initialSeconds * 1000) {
+            statusText.textContent = '잠시 멈춤';
+          } else {
+            statusText.textContent = '조용히 앉아 마무리 인사를 준비해요';
+          }
+        }
+      }
+
+      function triggerTenSecPulse() {
+        timeDisplay.classList.remove('ten-pulse');
+        void timeDisplay.offsetWidth;
+        timeDisplay.classList.add('ten-pulse');
+      }
+
+      function loop(timestamp) {
+        if (!isRunning) return;
+
+        if (lastTickTimestamp === null) {
+          lastTickTimestamp = timestamp;
+        }
+        const delta = timestamp - lastTickTimestamp;
+        lastTickTimestamp = timestamp;
+
+        remainingMs = Math.max(0, remainingMs - delta);
+        const currentSec = Math.ceil(remainingMs / 1000);
+
+        if (currentSec < lastDisplayedSec) {
+          lastDisplayedSec = currentSec;
+
+          if (currentSec === 0) {
+            // 0초 도달!
+            isRunning = false;
+            isFinished = true;
+            remainingMs = 0;
+            exitCountdownStage();
+            playFinishFanfare();
+            launchConfetti();
+            renderUI();
+            return;
+          } else if (currentSec % 10 === 0) {
+            // 10초 단위 구별 비프음 (50, 40, 30, 20, 10...)
+            playTenSecondBeep();
+            if (currentSec > 10) {
+              triggerTenSecPulse();
+            }
+          } else {
+            // 매 1초 비프음
+            playOneSecondBeep();
+          }
+        }
+
+        renderUI();
+        rafId = requestAnimationFrame(loop);
+      }
+
+      function startTimer() {
+        ensureAudio();
+        if (isFinished) {
+          resetTimer();
+        }
+        if (remainingMs <= 0) {
+          remainingMs = initialSeconds * 1000;
+          displayScaleMaxMs = remainingMs;
+          lastDisplayedSec = initialSeconds;
+        }
+        clearConfetti();
+        isRunning = true;
+        isFinished = false;
+        lastTickTimestamp = null;
+        renderUI();
+        rafId = requestAnimationFrame(loop);
+      }
+
+      function pauseTimer() {
+        isRunning = false;
+        lastTickTimestamp = null;
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        renderUI();
+      }
+
+      function toggleStartPause() {
+        if (isRunning) {
+          pauseTimer();
+        } else {
+          startTimer();
+        }
+      }
+
+      function addTenSeconds() {
+        ensureAudio();
+        playAddTenSound();
+
+        if (isFinished) {
+          clearConfetti();
+          isFinished = false;
+        }
+
+        remainingMs += 10000;
+        if (remainingMs > displayScaleMaxMs) {
+          displayScaleMaxMs = remainingMs;
+        }
+        const nextSec = Math.ceil(remainingMs / 1000);
+        lastDisplayedSec = nextSec;
+        penaltyCount += 1;
+
+        // 카운트다운(10~1초) 중 10초를 넘어 일반 타이머로 복귀할 때 스파크 즉시 정리
+        if (nextSec > 10) {
+          clearConfetti();
+          exitCountdownStage();
+        }
+
+        spawnFloatingBadge('+10초!', false);
+        triggerPenaltyVisual();
+        renderUI();
+      }
+
+      function subtractTenSeconds() {
+        if (isFinished || remainingMs <= 0) return;
+        ensureAudio();
+
+        if (penaltyCount > 0) {
+          penaltyCount -= 1;
+        }
+
+        // 실행 중에 남은 시간이 10초 이하면 0초 완료로 바로 연결
+        if (isRunning && remainingMs <= 10000) {
+          clearFeedbackFlash();
+          exitCountdownStage();
+          isRunning = false;
+          isFinished = true;
+          remainingMs = 0;
+          lastDisplayedSec = 0;
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+          playFinishFanfare();
+          launchConfetti();
+          renderUI();
+          return;
+        }
+
+        remainingMs = Math.max(0, remainingMs - 10000);
+        lastDisplayedSec = Math.ceil(remainingMs / 1000);
+
+        playSubTenSound();
+        spawnFloatingBadge('-10초!', true);
+        triggerBonusVisual();
+        renderUI();
+      }
+
+      function spawnFloatingBadge(label, isBonus) {
+        const badge = document.createElement('div');
+        badge.className = isBonus ? 'float-badge bonus' : 'float-badge';
+        badge.textContent = label;
+        floatingLayer.appendChild(badge);
+        badge.addEventListener('animationend', () => badge.remove());
+      }
+
+      function triggerPenaltyVisual() {
+        clearFeedbackFlash();
+
+        document.body.classList.add('flash-penalty');
+        timerCard.classList.add('flash-penalty');
+        progressFill.classList.add('penalty');
+
+        void timeDisplay.offsetWidth;
+        timeDisplay.classList.add('penalty-shake');
+
+        statusPill.className = 'status-pill penalty';
+        statusText.textContent = '앗! 10초가 추가되었어요! 다시 조용히 해요';
+
+        feedbackFlashTimeout = setTimeout(() => {
+          clearFeedbackFlash();
+          renderUI();
+        }, 900);
+      }
+
+      function triggerBonusVisual() {
+        clearFeedbackFlash();
+
+        document.body.classList.add('flash-bonus');
+        timerCard.classList.add('flash-bonus');
+        progressFill.classList.add('bonus');
+
+        void timeDisplay.offsetWidth;
+        timeDisplay.classList.add('bonus-pop');
+
+        statusPill.className = 'status-pill bonus';
+        statusText.textContent = '10초가 줄어들었어요!';
+
+        feedbackFlashTimeout = setTimeout(() => {
+          clearFeedbackFlash();
+          renderUI();
+        }, 750);
+      }
+
+      function resetTimer() {
+        isRunning = false;
+        isFinished = false;
+        lastTickTimestamp = null;
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        clearFeedbackFlash();
+        exitCountdownStage();
+        clearConfetti();
+        remainingMs = initialSeconds * 1000;
+        displayScaleMaxMs = remainingMs;
+        lastDisplayedSec = initialSeconds;
+        penaltyCount = 0;
+        renderUI();
+      }
+
+      function setPreset(seconds) {
+        initialSeconds = seconds;
+        presetBtns.forEach(btn => {
+          btn.classList.toggle('active', Number(btn.dataset.seconds) === seconds);
+        });
+        resetTimer();
+      }
+
+      function toggleSound() {
+        if (!soundEnabled || volumePercent <= 0) {
+          soundEnabled = true;
+          if (volumePercent <= 0) {
+            volumePercent = lastNonZeroVolume || 70;
+          }
+          try {
+            localStorage.setItem(STORAGE_VOL_KEY, String(volumePercent));
+          } catch (_) {}
+          syncVolumeUI();
+          ensureAudio();
+          playOneSecondBeep();
+        } else {
+          soundEnabled = false;
+          syncVolumeUI();
+        }
+      }
+
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+
+      document.addEventListener('fullscreenchange', () => {
+        fullscreenLabel.textContent = document.fullscreenElement ? '창 모드' : '전체화면';
+      });
+
+      // =========================================================
+      // 4. 이벤트 바인딩 & 무선 프리젠터 / 단축키
+      // =========================================================
+      startBtn.addEventListener('click', () => { startBtn.blur(); toggleStartPause(); });
+      add10Btn.addEventListener('click', () => { add10Btn.blur(); addTenSeconds(); });
+      sub10Btn.addEventListener('click', () => { sub10Btn.blur(); subtractTenSeconds(); });
+      resetBtn.addEventListener('click', () => { resetBtn.blur(); resetTimer(); });
+      soundBtn.addEventListener('click', () => { soundBtn.blur(); toggleSound(); });
+      fullscreenBtn.addEventListener('click', () => { fullscreenBtn.blur(); toggleFullscreen(); });
+
+      volumeSlider.addEventListener('input', (e) => {
+        setVolume(Number(e.target.value));
+      });
+      volumeSlider.addEventListener('change', () => {
+        volumeSlider.blur(); // 슬라이더 조작 후 프리젠터 화살표 키가 바로 타이머에 먹히도록 포커스 해제
+        if (soundEnabled && volumePercent > 0) {
+          ensureAudio();
+          playOneSecondBeep();
+        }
+      });
+
+      presetBtns.forEach(btn => {
+        btn.addEventListener('click', () => { btn.blur(); setPreset(Number(btn.dataset.seconds)); });
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'TEXTAREA') return;
+        if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          toggleStartPause();
+        } else if (
+          e.code === 'PageDown' ||
+          e.code === 'ArrowRight' ||
+          e.key === '+' ||
+          e.key === '=' ||
+          e.code === 'NumpadAdd'
+        ) {
+          e.preventDefault();
+          addTenSeconds();
+        } else if (
+          e.code === 'PageUp' ||
+          e.code === 'ArrowLeft' ||
+          e.key === '-' ||
+          e.key === '_' ||
+          e.code === 'NumpadSubtract'
+        ) {
+          e.preventDefault();
+          subtractTenSeconds();
+        } else if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          resetTimer();
+        } else if (e.key === 'f' || e.key === 'F') {
+          e.preventDefault();
+          toggleFullscreen();
+        } else if (e.key === 'm' || e.key === 'M') {
+          e.preventDefault();
+          toggleSound();
+        }
+      });
+
+      // 초기 화면 및 볼륨 렌더링
+      syncVolumeUI();
+      renderUI();
+    })();
+  </script>
+</body>
+</html>
